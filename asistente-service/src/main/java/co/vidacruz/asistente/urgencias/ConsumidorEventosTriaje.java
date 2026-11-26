@@ -102,7 +102,8 @@ public class ConsumidorEventosTriaje {
         }
         return vista.aplicar(evento)
                 .doOnNext(aplicado -> {
-                    try (var ignorado = MDC.putCloseable("correlationId", evento.correlationId())) {
+                    try (var ignorado = MDC.putCloseable("correlationId",
+                            java.util.Objects.toString(evento.correlationId(), "sin-correlacion"))) {
                         log.debug("Evento {} v{} paciente {} -> {}", evento.tipo(), evento.version(),
                                 evento.pacienteId(), aplicado ? "aplicado" : "duplicado/obsoleto");
                     }
