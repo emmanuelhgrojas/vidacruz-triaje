@@ -1,0 +1,189 @@
+# VidaCruz — Triaje digital con asistente clínico
+
+Backend reactivo (Java 21 · Spring Boot 3.4 · WebFlux · Reactor · R2DBC · Kafka · Redis · Spring AI ·
+Resilience4j) para el triaje de las salas de urgencias de VidaCruz.
+
+| Servicio | Puerto | Responsabilidad |
+|---|---|---|
+| **triage-service** | 8081 | Registro y clasificación automática (RN-01), flujo de estados, auditoría inmutable, monitor de SLA con escalamiento, reporte de operación (SQL avanzado) |
+| **asistente-service** | 8082 | Consulta de protocolos clínicos con RAG y anti-alucinación; estado de urgencias en tiempo real proyectado desde Kafka |
+| **alertas-service** | 8083 | RF-06: alertas de escalamiento al equipo médico (Teams/Slack + SSE + historial) |
+
+## Ejecución local — un solo comando
+
+Requisitos: Docker con Compose v2.
+
+```bash
+./run.sh
+```
+
+El script genera `.env` con contraseñas y API key **aleatorias** (no hay credenciales en el repositorio),
+construye las imágenes y levanta PostgreSQL, Kafka (KRaft), Redis, Jaeger y los tres servicios; al final
+imprime la API key. Opcional: exportar `LLM_API_KEY=...` antes (o editar `.env`) para habilitar el LLM;
+sin ella el asistente arranca en **modo degradado** (ver ADR-0004).
+
+```bash
+API_KEY=$(grep ^API_KEY= .env | cut -d= -f2)
+curl -s -X POST localhost:8081/triage/pacientes -H "X-API-Key: $API_KEY" -H 'Content-Type: application/json' \
+  -d '{"nombreCompleto":"Paciente E1","edad":54,"frecuenciaCardiaca":130,"presionSistolica":180,
+       "presionDiastolica":110,"spo2":97,"temperatura":36.8,"dolor":8,"gcs":15,"quejaPrincipal":"Dolor torácico"}'
+# {"id":"...","nivel":"CRITICO","prioridad":1,"slaMinutos":5,"estado":"REGISTRADO","fechaRegistro":"..."}
+
+curl -N -H "X-API-Key: $API_KEY" localhost:8083/alertas/stream   # ver la alerta cuando venza el SLA
+```
+
+`requests.http` contiene todas las llamadas de ejemplo. Para ver un escalamiento rápido:
+`TRIAGE_SLA_CRITICO=1 ./run.sh` (los SLA y el intervalo del monitor son configurables).
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+    subgraph Clientes
+      R[Recepción / enfermería]
+      M[Médicos]
+      T[Tableros de estación]
+    end
+
+    subgraph triage-service
+      TA[API WebFlux] --> TS[Casos de uso<br/>RN-01..RN-04]
+      TS -->|1 transacción R2DBC| PG[(PostgreSQL<br/>pacientes · auditoría · outbox)]
+      MON[Monitor SLA<br/>Flux.interval] --> PG
+      REL[Relay outbox<br/>SKIP LOCKED] --> PG
+    end
+
+    REL -->|paciente_*  key=pacienteId| K{{Kafka<br/>triaje.eventos}}
+
+    subgraph asistente-service
+      AA[API WebFlux] --> RAG[RAG: recuperación TF-IDF<br/>SimpleVectorStore]
+      RAG --> V[Validación RN-05<br/>citas + fundamentación]
+      AA --> LLM[Cliente LLM<br/>timeout + circuit breaker]
+      C1[Consumidor reactor-kafka] --> RD1[(Redis<br/>vista urgencias · Lua)]
+      AA --> RD1
+    end
+
+    subgraph alertas-service
+      C2[Consumidor reactor-kafka] --> RD2[(Redis<br/>historial · dedupe · Pub/Sub)]
+      C2 --> WH[Webhook Teams/Slack]
+      RD2 --> SSE[SSE /alertas/stream]
+    end
+
+    K --> C1
+    K --> C2
+    LLM -.-> P[(Proveedor LLM<br/>OpenAI / Azure OpenAI)]
+    R --> TA
+    M --> AA
+    T --> SSE
+    WH -.-> CH[Canal del equipo médico]
+```
+
+**Principios aplicados**
+
+- **Reactivo de punta a punta:** WebFlux + R2DBC + reactor-kafka + Redis reactivo; la llamada al LLM usa
+  streaming (WebClient). Lo único CPU-bound (búsqueda vectorial) corre en `boundedElastic`. Flyway (JDBC)
+  solo se ejecuta al arrancar, fuera del event loop.
+- **Backpressure explícita:** `Flux.interval` + `onBackpressureDrop` + `concatMap(…, 1)` en procesos
+  periódicos; `concatMap` en consumidores Kafka (el *poll* se regula por demanda); `directBestEffort` en SSE.
+- **Hexagonal pragmática:** dominio sin Spring (`ClasificadorTriaje`, `EstadoPaciente`), puertos en
+  `application.port`, adaptadores en `infrastructure`.
+- **Desacople total:** triage no conoce a los otros servicios; funciona aunque Kafka, asistente o alertas
+  estén caídos (eventos esperan en el outbox).
+
+## Decisiones clave (ADR)
+
+| ADR | Decisión |
+|---|---|
+| [0001](docs/adr/0001-descomposicion-de-servicios.md) | 3 microservicios + librería `platform-commons`; hexagonal |
+| [0002](docs/adr/0002-outbox-y-formato-de-mensajes.md) | Transactional outbox, at-least-once, JSON versionado ([contrato](docs/eventos.md)) |
+| [0003](docs/adr/0003-rag-y-vector-store.md) | Spring AI + `SimpleVectorStore` en memoria + embeddings léxicos TF-IDF |
+| [0004](docs/adr/0004-anti-alucinacion-y-modo-degradado.md) | Anti-alucinación en capas *fail-closed*; 503 degradado con circuit breaker |
+| [0005](docs/adr/0005-alertas-de-escalamiento-rf06.md) | **RF-06:** servicio de alertas con Teams/Slack, SSE e historial idempotente |
+| [0006](docs/adr/0006-autenticacion-por-api-key.md) | API key `X-API-Key` stateless, sin claves por defecto |
+| [0007](docs/adr/0007-despliegue-en-azure-aks.md) | AKS + PostgreSQL Flexible + Azure Cache for Redis + Event Hubs (Kafka) |
+
+## Cobertura de requerimientos
+
+| Req. | Implementación |
+|---|---|
+| RF-01 | `POST /triage/pacientes` · Bean Validation con mensajes por campo (RFC 7807 `errores[]`) · regla cruzada diastólica < sistólica · 201 + `Location` |
+| RF-02 | `PATCH /triage/pacientes/{id}/estado` (409 con estado actual y solicitado) · `GET /triage/pacientes/{id}` (flags, tiempo en estado, vencimiento SLA) · `GET …/auditoria` |
+| RF-03 | Monitor reactivo configurable (`TRIAGE_ESCALAMIENTO_INTERVALO`, `TRIAGE_SLA_*`) · UPDATE condicional atómico con `FOR UPDATE SKIP LOCKED` |
+| RF-04 A | `POST /asistente/consulta` → `{respuesta, fuentes[], tipo, protocolosRelacionados[]}` |
+| RF-04 B | `GET /asistente/estado-urgencias` desde Redis, proyectado de `triaje.eventos` |
+| RF-05 | `GET /triage/reportes/operacion?desde&hasta` → [SQL](triage-service/src/main/resources/sql/reporte_operacion.sql): `generate_series`, subconsulta correlacionada, `ROW_NUMBER()/COUNT() OVER (PARTITION BY hora)`, `FILTER`, p95 *nearest-rank* |
+| RF-06 | alertas-service (ADR-0005) |
+| RN-03 | Idempotencia en el `UPDATE … WHERE escalado = false AND estado = 'REGISTRADO'` + índice único parcial en auditoría |
+| RN-04 | Auditoría *append-only*: sin endpoint de borrado **y** triggers que rechazan UPDATE/DELETE/TRUNCATE |
+| RN-05 | ADR-0004 |
+
+## Observabilidad
+
+- **Probes:** `/actuator/health/liveness` y `/actuator/health/readiness` (readiness incluye R2DBC/Redis; el
+  circuit breaker del LLM se expone en health pero no saca al pod).
+- **Logs estructurados** ECS JSON (Spring Boot 3.4) con `traceId`, `spanId` y `correlationId`
+  (`X-Correlation-Id` se acepta, se genera si falta, se devuelve y viaja en los eventos).
+- **Métricas Micrometer** (`/actuator/prometheus`): `triage_clasificaciones_total{nivel}`,
+  `triage_escalamientos_total{nivel}`, `triage_transiciones_total`, `triage_outbox_publicados_total`,
+  `asistente_llm_latencia_seconds{resultado}` (histograma), `asistente_consultas_total{tipo}`,
+  `asistente_eventos_procesados_total{resultado}`, `alertas_generadas_total`, `alertas_webhook_total`,
+  métricas de Resilience4j y HTTP.
+- **Trazas distribuidas (bonus):** OpenTelemetry → Jaeger en local (`http://localhost:16686`).
+
+## Pruebas
+
+```bash
+mvn test      # unitarias (sin Docker)
+mvn verify    # + integración con Testcontainers (PostgreSQL, Kafka, Redis); requiere Docker
+```
+
+| Prueba | Cubre |
+|---|---|
+| `ClasificadorTriajeTest` | E1–E6, todos los límites de RN-01, nivel más grave, quejas administrativas |
+| `EstadoPacienteTest` | Matriz completa de transiciones |
+| `TriageApiIT` | E1–E6 por API, 400 por campo, 401, flujo de estados, 409, auditoría, eventos Kafka ordenados con `version`, **idempotencia del escalamiento** (2 ciclos → 1 evento, paciente en consulta nunca escalado), reporte por hora con promedio y p95, auditoría inmutable por SQL |
+| `RecuperadorProtocolosTest` | Recuperación correcta por pregunta y ausencia de coincidencias |
+| `ConsultaClinicaServiceTest` | Consultas 1-2 citan PROTO-001/002; consulta 3 "sin protocolo" **sin llamar al LLM**; fuente inventada, fuente no recuperada, contenido no fundamentado y JSON inválido → no verificable; LLM caído → degradado |
+| `ClienteLlmResilienteTest` | Apertura del circuito, timeout, métrica de latencia |
+| `AsistenteApiIT` | API con LLM mockeado, 503 degradado, vista de urgencias desde Kafka con duplicados, desorden y mensaje envenenado |
+| `NotificadorWebhookTest`, `AlertasApiIT` | Reintentos 5xx, no reintento 4xx, una sola alerta ante reentregas |
+
+## Despliegue en Azure
+
+```bash
+az login
+LLM_API_KEY=sk-... ./deploy/azure/provision.sh
+```
+
+Crea ACR, AKS (application routing), PostgreSQL Flexible Server, Azure Cache for Redis y Event Hubs con
+endpoint Kafka; construye las imágenes en ACR, crea el Secret y aplica `deploy/k8s` con kustomize. Imprime
+la URL del ingress y la API key.
+
+- **URL desplegada:** `http://<IP-del-ingress>` → `/triage/...`, `/asistente/...`, `/alertas/...`
+  *(completar tras ejecutar el script)*
+
+## Supuestos
+
+1. **RN-01:** las quejas administrativas se detectan por inclusión, sin importar mayúsculas, tildes ni
+   espacios ("Renovación de recetario mensual" → nivel 5), y solo aplican si los signos ya dan nivel 4.
+2. **SpO2** se recibe como entero (así lo reportan los oxímetros); la temperatura admite un decimal.
+3. **SLA:** "superó" = estrictamente mayor que `fechaRegistro + slaMinutos`. El SLA se fija al registrar
+   (cambios posteriores de configuración no reescriben pacientes ya clasificados).
+4. **Escalamiento** es un *flag* (el estado sigue `REGISTRADO`); en auditoría se registra como
+   `REGISTRADO → REGISTRADO` con `tipoEvento = paciente_escalado` y el detalle del SLA.
+5. **Reporte:** horas en UTC, rango `[desde, hasta)` de máximo 31 días, incluye horas sin pacientes;
+   la espera se mide del registro a la primera entrada a consulta según la auditoría, y el p95 usa el
+   método *nearest-rank* sobre los pacientes que entraron a consulta.
+6. **Pacientes activos** (RF-04 B) = estados `REGISTRADO` y `EN_CONSULTA`.
+7. **Eventos** sin datos personales (solo `pacienteId`).
+8. Una transición al mismo estado (p. ej. `REGISTRADO → REGISTRADO`) se trata como inválida (409).
+
+## Estructura
+
+```
+platform-commons/     seguridad API key, correlación, errores RFC 7807, propiedades Kafka
+triage-service/       domain · application (puertos, casos de uso) · infrastructure (web, persistence, messaging)
+asistente-service/    rag · llm · application · urgencias · web
+alertas-service/      domain · application · infrastructure
+deploy/k8s/           manifests AKS        deploy/azure/   aprovisionamiento
+docs/adr/             decisiones           docs/eventos.md contrato de mensajes
+```
