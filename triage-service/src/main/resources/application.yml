@@ -1,0 +1,89 @@
+server:
+  port: ${PORT:8081}
+  shutdown: graceful
+
+spring:
+  application:
+    name: triage-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  reactor:
+    # Propaga Reactor Context -> ThreadLocal (MDC: correlationId, traceId) automaticamente
+    context-propagation: auto
+  r2dbc:
+    url: ${DB_R2DBC_URL:r2dbc:postgresql://localhost:5432/triage}
+    username: ${DB_USERNAME:triage}
+    password: ${DB_PASSWORD}
+    pool:
+      initial-size: 5
+      max-size: 20
+      max-idle-time: 30m
+      validation-query: SELECT 1
+  flyway:
+    url: ${DB_JDBC_URL:jdbc:postgresql://localhost:5432/triage}
+    user: ${DB_USERNAME:triage}
+    password: ${DB_PASSWORD}
+  jackson:
+    default-property-inclusion: non_null
+    deserialization:
+      fail-on-unknown-properties: false
+
+triage:
+  sla-minutos:
+    CRITICO: ${TRIAGE_SLA_CRITICO:5}
+    URGENTE: ${TRIAGE_SLA_URGENTE:10}
+    URGENTE_2: ${TRIAGE_SLA_URGENTE_2:30}
+    NO_URGENTE: ${TRIAGE_SLA_NO_URGENTE:60}
+    NO_URGENTE_2: ${TRIAGE_SLA_NO_URGENTE_2:120}
+  quejas-administrativas: documentos,recoleccion de resultados,renovacion de recetario,vacunacion,seguimiento
+  escalamiento:
+    habilitado: ${TRIAGE_ESCALAMIENTO_HABILITADO:true}
+    intervalo: ${TRIAGE_ESCALAMIENTO_INTERVALO:30s}
+    lote: 200
+  outbox:
+    habilitado: true
+    intervalo: ${TRIAGE_OUTBOX_INTERVALO:500ms}
+    lote: 100
+
+app:
+  security:
+    api-keys: ${APP_SECURITY_API_KEYS:}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    topic: ${KAFKA_TOPIC:triaje.eventos}
+    security-protocol: ${KAFKA_SECURITY_PROTOCOL:}
+    sasl-mechanism: ${KAFKA_SASL_MECHANISM:}
+    sasl-jaas-config: ${KAFKA_SASL_JAAS_CONFIG:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,r2dbc
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  tracing:
+    enabled: ${TRACING_ENABLED:false}
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:ecs}
+  level:
+    org.apache.kafka: WARN
