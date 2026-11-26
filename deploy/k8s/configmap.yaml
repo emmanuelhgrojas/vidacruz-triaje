@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vidacruz-config
+  namespace: vidacruz
+data:
+  KAFKA_TOPIC: triaje.eventos
+  # Azure Event Hubs (endpoint Kafka). El host real se inyecta con kustomize/provision.sh
+  KAFKA_BOOTSTRAP_SERVERS: REEMPLAZAR-eventhubs.servicebus.windows.net:9093
+  KAFKA_SECURITY_PROTOCOL: SASL_SSL
+  KAFKA_SASL_MECHANISM: PLAIN
+  KAFKA_PRODUCER_IDEMPOTENCE: "false"
+  REDIS_HOST: REEMPLAZAR-redis.redis.cache.windows.net
+  REDIS_PORT: "6380"
+  REDIS_SSL: "true"
+  DB_R2DBC_URL: r2dbc:postgresql://REEMPLAZAR-pg.postgres.database.azure.com:5432/triage?sslMode=require
+  DB_JDBC_URL: jdbc:postgresql://REEMPLAZAR-pg.postgres.database.azure.com:5432/triage?sslmode=require
+  DB_USERNAME: triage
+  LLM_BASE_URL: https://api.openai.com
+  LLM_MODEL: gpt-4o-mini
+  TRIAGE_ESCALAMIENTO_INTERVALO: 30s
+  TRIAGE_URL_PUBLICA: https://REEMPLAZAR-dominio
+  ALERTAS_WEBHOOK_FORMATO: teams
+  LOG_FORMAT: ecs
+  TRACING_ENABLED: "false"

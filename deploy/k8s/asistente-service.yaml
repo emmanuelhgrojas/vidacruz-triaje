@@ -1,0 +1,109 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: asistente-service
+  namespace: vidacruz
+  labels: { app: asistente-service, app.kubernetes.io/part-of: vidacruz-triaje }
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels: { app: asistente-service }
+  template:
+    metadata:
+      labels: { app: asistente-service }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /actuator/prometheus
+        prometheus.io/port: "8082"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: { matchLabels: { app: asistente-service } }
+      containers:
+        - name: asistente-service
+          image: REEMPLAZAR_ACR.azurecr.io/asistente-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { name: http, containerPort: 8082 }
+          env:
+            - { name: PORT, value: "8082" }
+            - name: REDIS_PASSWORD
+              valueFrom: { secretKeyRef: { name: vidacruz-secrets, key: REDIS_PASSWORD } }
+            - name: APP_SECURITY_API_KEYS
+              valueFrom: { secretKeyRef: { name: vidacruz-secrets, key: APP_SECURITY_API_KEYS } }
+            - name: KAFKA_SASL_JAAS_CONFIG
+              valueFrom: { secretKeyRef: { name: vidacruz-secrets, key: KAFKA_SASL_JAAS_CONFIG } }
+            - name: LLM_API_KEY
+              valueFrom: { secretKeyRef: { name: vidacruz-secrets, key: LLM_API_KEY } }
+          envFrom:
+            - configMapRef: { name: vidacruz-config }
+          resources:
+            requests: { cpu: "250m", memory: "768Mi" }
+            limits: { memory: "768Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: asistente-service
+  namespace: vidacruz
+  labels: { app: asistente-service }
+spec:
+  selector: { app: asistente-service }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: asistente-service
+  namespace: vidacruz
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: asistente-service }
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: asistente-service
+  namespace: vidacruz
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: asistente-service }

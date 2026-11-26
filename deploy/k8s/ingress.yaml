@@ -1,0 +1,18 @@
+# AKS con el complemento "application routing" (NGINX administrado) + TLS.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: vidacruz
+  namespace: vidacruz
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"   # SSE de /alertas/stream
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/limit-rps: "20"
+spec:
+  ingressClassName: webapprouting.kubernetes.azure.com
+  rules:
+    - http:
+        paths:
+          - { path: /triage, pathType: Prefix, backend: { service: { name: triage-service, port: { number: 80 } } } }
+          - { path: /asistente, pathType: Prefix, backend: { service: { name: asistente-service, port: { number: 80 } } } }
+          - { path: /alertas, pathType: Prefix, backend: { service: { name: alertas-service, port: { number: 80 } } } }
