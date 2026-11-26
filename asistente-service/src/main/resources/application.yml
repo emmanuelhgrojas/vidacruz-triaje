@@ -1,0 +1,115 @@
+server:
+  port: ${PORT:8082}
+  shutdown: graceful
+
+spring:
+  application:
+    name: asistente-service
+  main:
+    web-application-type: reactive
+  reactor:
+    context-propagation: auto
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: false
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_SSL:false}
+      timeout: 2s
+  ai:
+    model:
+      # Solo se usa el modelo de chat; embeddings locales (ADR-0003)
+      embedding: none
+      image: none
+      audio:
+        speech: none
+        transcription: none
+      moderation: none
+    retry:
+      # La resiliencia la gobierna Resilience4j (un solo lugar de politica)
+      max-attempts: 1
+    openai:
+      # Nunca hardcodeada: llega por variable de entorno. Sin clave, el servicio arranca y responde 503 (degradado).
+      api-key: ${LLM_API_KEY:sin-configurar}
+      base-url: ${LLM_BASE_URL:https://api.openai.com}
+      chat:
+        options:
+          model: ${LLM_MODEL:gpt-4o-mini}
+          temperature: 0.0
+
+asistente:
+  rag:
+    top-k: 4
+    umbral-similitud: ${RAG_UMBRAL_SIMILITUD:0.20}
+    cobertura-minima: ${RAG_COBERTURA_MINIMA:0.50}
+    fundamentacion-minima: ${RAG_FUNDAMENTACION_MINIMA:0.50}
+  llm:
+    circuit-breaker: llm
+    timeout: ${LLM_TIMEOUT:20s}
+  urgencias:
+    consumidor-habilitado: true
+    grupo-consumidor: asistente-estado-urgencias
+    prefijo-redis: urgencias
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      llm:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 15s
+        slow-call-rate-threshold: 80
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 2
+        automatic-transition-from-open-to-half-open-enabled: true
+        register-health-indicator: true
+
+app:
+  security:
+    api-keys: ${APP_SECURITY_API_KEYS:}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    topic: ${KAFKA_TOPIC:triaje.eventos}
+    security-protocol: ${KAFKA_SECURITY_PROTOCOL:}
+    sasl-mechanism: ${KAFKA_SASL_MECHANISM:}
+    sasl-jaas-config: ${KAFKA_SASL_JAAS_CONFIG:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,circuitbreakers
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        # El circuit breaker abierto NO saca al pod de servicio: el asistente sigue en modo degradado
+        readiness:
+          include: readinessState,redis
+  health:
+    circuitbreakers:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    enabled: ${TRACING_ENABLED:false}
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:ecs}
+  level:
+    org.apache.kafka: WARN
