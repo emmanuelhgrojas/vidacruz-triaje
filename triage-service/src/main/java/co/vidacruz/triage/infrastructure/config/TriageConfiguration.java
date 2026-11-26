@@ -40,7 +40,9 @@ public class TriageConfiguration {
         cfg.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         cfg.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         cfg.put(ProducerConfig.ACKS_CONFIG, "all");
-        cfg.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
+        // Idempotencia del productor: activa en Kafka; configurable porque no todos los brokers
+        // compatibles (p. ej. algunos tiers de Azure Event Hubs) la soportan.
+        cfg.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, kafka.idempotenciaProductor());
         cfg.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, 10_000);
         cfg.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 15_000);
         cfg.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, 10_000);

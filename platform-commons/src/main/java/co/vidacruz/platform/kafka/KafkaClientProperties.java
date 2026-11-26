@@ -17,7 +17,8 @@ public record KafkaClientProperties(
         @DefaultValue("triaje.eventos") String topic,
         String securityProtocol,
         String saslMechanism,
-        String saslJaasConfig) {
+        String saslJaasConfig,
+        @DefaultValue("true") boolean idempotenciaProductor) {
 
     public Map<String, Object> configuracionComun() {
         Map<String, Object> cfg = new HashMap<>();

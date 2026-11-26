@@ -54,6 +54,7 @@ app:
     security-protocol: ${KAFKA_SECURITY_PROTOCOL:}
     sasl-mechanism: ${KAFKA_SASL_MECHANISM:}
     sasl-jaas-config: ${KAFKA_SASL_JAAS_CONFIG:}
+    idempotencia-productor: ${KAFKA_PRODUCER_IDEMPOTENCE:true}
 
 management:
   endpoints:

@@ -1,0 +1,72 @@
+### Variables (IntelliJ HTTP Client / VS Code REST Client)
+@triage = http://localhost:8081
+@asistente = http://localhost:8082
+@alertas = http://localhost:8083
+@apiKey = PEGUE_AQUI_LA_API_KEY_DE_.env
+
+### RF-01 Registrar paciente E1 (CRITICO)
+POST {{triage}}/triage/pacientes
+X-API-Key: {{apiKey}}
+Content-Type: application/json
+
+{"nombreCompleto":"Paciente E1","edad":54,"frecuenciaCardiaca":130,"presionSistolica":180,"presionDiastolica":110,"spo2":97,"temperatura":36.8,"dolor":8,"gcs":15,"quejaPrincipal":"Dolor torácico"}
+
+### RF-01 Validacion (400): FC fuera de rango
+POST {{triage}}/triage/pacientes
+X-API-Key: {{apiKey}}
+Content-Type: application/json
+
+{"nombreCompleto":"Paciente X","edad":40,"frecuenciaCardiaca":300,"presionSistolica":120,"presionDiastolica":80,"spo2":98,"temperatura":36.5,"dolor":0,"gcs":15,"quejaPrincipal":"Mareo"}
+
+### RF-02 Cambiar estado (reemplace el id)
+PATCH {{triage}}/triage/pacientes/00000000-0000-0000-0000-000000000000/estado
+X-API-Key: {{apiKey}}
+Content-Type: application/json
+
+{"estado":"EN_CONSULTA"}
+
+### RF-02 Detalle
+GET {{triage}}/triage/pacientes/00000000-0000-0000-0000-000000000000
+X-API-Key: {{apiKey}}
+
+### RN-04 Auditoria
+GET {{triage}}/triage/pacientes/00000000-0000-0000-0000-000000000000/auditoria
+X-API-Key: {{apiKey}}
+
+### RF-05 Reporte de operacion
+GET {{triage}}/triage/reportes/operacion?desde=2026-11-25T00:00:00Z&hasta=2026-11-26T00:00:00Z
+X-API-Key: {{apiKey}}
+
+### RF-04 A Consulta 1 (PROTO-001)
+POST {{asistente}}/asistente/consulta
+X-API-Key: {{apiKey}}
+Content-Type: application/json
+
+{"pregunta":"¿Cuáles son las medidas iniciales ante una crisis hipertensiva?"}
+
+### RF-04 A Consulta 2 (PROTO-002)
+POST {{asistente}}/asistente/consulta
+X-API-Key: {{apiKey}}
+Content-Type: application/json
+
+{"pregunta":"¿Cuándo se administra el primer antibiótico en sepsis?"}
+
+### RF-04 A Consulta 3 (sin protocolo)
+POST {{asistente}}/asistente/consulta
+X-API-Key: {{apiKey}}
+Content-Type: application/json
+
+{"pregunta":"¿Cuál es el tratamiento de primera línea para la diabetes tipo 2?"}
+
+### RF-04 B Estado de urgencias
+GET {{asistente}}/asistente/estado-urgencias
+X-API-Key: {{apiKey}}
+
+### RF-06 Alertas recientes
+GET {{alertas}}/alertas
+X-API-Key: {{apiKey}}
+
+### RF-06 Stream SSE (curl -N -H "X-API-Key: ..." localhost:8083/alertas/stream)
+GET {{alertas}}/alertas/stream
+X-API-Key: {{apiKey}}
+Accept: text/event-stream
