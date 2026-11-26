@@ -1,0 +1,81 @@
+server:
+  port: ${PORT:8083}
+  shutdown: graceful
+
+spring:
+  application:
+    name: alertas-service
+  reactor:
+    context-propagation: auto
+  jackson:
+    default-property-inclusion: non_null
+    deserialization:
+      fail-on-unknown-properties: false
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_SSL:false}
+      timeout: 2s
+
+alertas:
+  grupo-notificador: alertas-notificador
+  historial-maximo: 500
+  heartbeat-sse: 15s
+  triage-url-publica: ${TRIAGE_URL_PUBLICA:http://localhost:8081}
+  webhook:
+    # Incoming webhook de Microsoft Teams (Workflows) o Slack. Vacio = canal deshabilitado.
+    url: ${ALERTAS_WEBHOOK_URL:}
+    formato: ${ALERTAS_WEBHOOK_FORMATO:teams}
+    timeout: 5s
+    reintentos: 3
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      webhook:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 60s
+        automatic-transition-from-open-to-half-open-enabled: true
+
+app:
+  security:
+    api-keys: ${APP_SECURITY_API_KEYS:}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    topic: ${KAFKA_TOPIC:triaje.eventos}
+    security-protocol: ${KAFKA_SECURITY_PROTOCOL:}
+    sasl-mechanism: ${KAFKA_SASL_MECHANISM:}
+    sasl-jaas-config: ${KAFKA_SASL_JAAS_CONFIG:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,redis
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    enabled: ${TRACING_ENABLED:false}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:ecs}
+  level:
+    org.apache.kafka: WARN
