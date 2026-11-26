@@ -1,0 +1,3 @@
+co.vidacruz.platform.security.ApiKeySecurityAutoConfiguration
+co.vidacruz.platform.web.WebPlatformAutoConfiguration
+co.vidacruz.platform.kafka.KafkaPlatformAutoConfiguration
