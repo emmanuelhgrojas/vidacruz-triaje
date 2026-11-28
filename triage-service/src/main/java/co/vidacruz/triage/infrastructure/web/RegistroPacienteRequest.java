@@ -12,6 +12,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 /** Cuerpo de POST /triage/pacientes con las validaciones de rango del enunciado. */
+@DiastolicaMenorQueSistolica
 public record RegistroPacienteRequest(
         @NotBlank(message = "es obligatorio")
         @Size(min = 3, max = 100, message = "debe tener entre 3 y 100 caracteres")
@@ -61,10 +62,5 @@ public record RegistroPacienteRequest(
         @Size(max = 500, message = "no puede superar 500 caracteres")
         String quejaPrincipal) {
 
-    /** Regla cruzada: la diastolica siempre menor que la sistolica. Se reporta como campo presionDiastolica. */
-    @JsonIgnore
-    @AssertTrue(message = "debe ser menor que presionSistolica")
-    public boolean isPresionDiastolica() {
-        return presionDiastolica == null || presionSistolica == null || presionDiastolica < presionSistolica;
-    }
+
 }
