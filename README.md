@@ -162,6 +162,30 @@ mvn verify    # + integración con Testcontainers (PostgreSQL, Kafka, Redis); re
 | `AsistenteApiIT` | API con LLM mockeado, 503 degradado, vista de urgencias desde Kafka con duplicados, desorden y mensaje envenenado |
 | `NotificadorWebhookTest`, `AlertasApiIT` | Reintentos 5xx, no reintento 4xx, una sola alerta ante reentregas |
 
+### Pruebas de humo de las APIs
+
+`scripts/pruebas-api.sh` ejecuta 27 verificaciones contra un entorno levantado (local o Azure): salud y
+seguridad, clasificación E1–E6, validaciones, flujo de estados y auditoría, reporte de operación,
+asistente RAG (con y sin protocolo), estado de urgencias y alertas. Valida el código HTTP y el contenido
+de cada respuesta, y guarda el detalle en `resultados-pruebas-<fecha>.txt` (la API key no se escribe en
+el archivo).
+
+```bash
+chmod +x scripts/pruebas-api.sh
+
+# Contra Azure (URL por defecto http://20.22.36.27)
+API_KEY=<clave> ./scripts/pruebas-api.sh
+
+# Contra el entorno local (docker compose)
+API_KEY=$(grep ^API_KEY= .env | cut -d= -f2) LOCAL=1 ./scripts/pruebas-api.sh
+
+# Incluyendo escalamiento por SLA y alerta (espera ~6 minutos)
+API_KEY=<clave> ESPERAR_ESCALAMIENTO=1 ./scripts/pruebas-api.sh
+```
+
+Al final imprime el resumen (`Resultado: N OK, M FALLAS`) y termina con código distinto de cero si alguna
+prueba falla. Si `jq` está instalado, las respuestas se muestran formateadas.
+
 ## Despliegue en Azure
 
 **URL desplegada:** **http://20.22.36.27**
@@ -255,5 +279,6 @@ triage-service/       domain · application (puertos, casos de uso) · infrastru
 asistente-service/    rag · llm · application · urgencias · web
 alertas-service/      domain · application · infrastructure
 deploy/k8s/           manifests AKS        deploy/azure/   aprovisionamiento
+scripts/              pruebas de humo de las APIs (pruebas-api.sh)
 docs/adr/             decisiones           docs/eventos.md contrato de mensajes
 ```

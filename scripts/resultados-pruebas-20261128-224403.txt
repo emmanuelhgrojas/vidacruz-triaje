@@ -1,0 +1,842 @@
+==================================================================
+ Pruebas de APIs VidaCruz - 2026-11-28 22:44:03 -05
+ Triage: http://20.22.36.27 | Asistente: http://20.22.36.27 | Alertas: http://20.22.36.27
+==================================================================
+
+---------------- Salud y seguridad ----------------
+
+[OK] Pods listos en AKS (readiness)
+  triage-service=2/2 asistente-service=2/2 alertas-service=2/2 redis=1/1 
+
+[OK] Sin API key -> 401
+  HTTP 401 (esperado 401)
+
+---------------- RF-01 Registro y clasificacion (E1-E6) ----------------
+
+[OK] E1 -> CRITICO
+  POST http://20.22.36.27/triage/pacientes
+  Body: {"nombreCompleto":"Paciente E1","edad":54,"frecuenciaCardiaca":130,"presionSistolica":180,"presionDiastolica":110,"spo2":97,"temperatura":36.8,"dolor":8,"gcs":15,"quejaPrincipal":"Dolor toracico"}
+  HTTP 201 (esperado 201), debe contener: "nivel":"CRITICO"
+    {
+      "id": "7e7726d8-8b4d-4332-8044-c8100a5581a9",
+      "nivel": "CRITICO",
+      "prioridad": 1,
+      "slaMinutos": 5,
+      "estado": "REGISTRADO",
+      "fechaRegistro": "2026-11-29T03:44:04.927179931Z"
+    }
+
+[OK] E2 -> URGENTE
+  POST http://20.22.36.27/triage/pacientes
+  Body: {"nombreCompleto":"Paciente E2","edad":40,"frecuenciaCardiaca":95,"presionSistolica":150,"presionDiastolica":95,"spo2":91,"temperatura":37.0,"dolor":4,"gcs":15,"quejaPrincipal":"Dificultad para respirar"}
+  HTTP 201 (esperado 201), debe contener: "nivel":"URGENTE"
+    {
+      "id": "b5d39738-7a3e-4ef7-a26c-93524a1aba77",
+      "nivel": "URGENTE",
+      "prioridad": 2,
+      "slaMinutos": 10,
+      "estado": "REGISTRADO",
+      "fechaRegistro": "2026-11-29T03:44:05.443979622Z"
+    }
+
+[OK] E3 -> URGENTE_2
+  POST http://20.22.36.27/triage/pacientes
+  Body: {"nombreCompleto":"Paciente E3","edad":30,"frecuenciaCardiaca":88,"presionSistolica":130,"presionDiastolica":85,"spo2":98,"temperatura":38.2,"dolor":6,"gcs":15,"quejaPrincipal":"Fiebre"}
+  HTTP 201 (esperado 201), debe contener: "nivel":"URGENTE_2"
+    {
+      "id": "d6d70f6a-8dee-42a1-95c7-6a91a50fd8e6",
+      "nivel": "URGENTE_2",
+      "prioridad": 3,
+      "slaMinutos": 30,
+      "estado": "REGISTRADO",
+      "fechaRegistro": "2026-11-29T03:44:05.956468862Z"
+    }
+
+[OK] E4 -> NO_URGENTE
+  POST http://20.22.36.27/triage/pacientes
+  Body: {"nombreCompleto":"Paciente E4","edad":25,"frecuenciaCardiaca":72,"presionSistolica":120,"presionDiastolica":80,"spo2":99,"temperatura":36.5,"dolor":2,"gcs":15,"quejaPrincipal":"Herida por cortar"}
+  HTTP 201 (esperado 201), debe contener: "nivel":"NO_URGENTE"
+    {
+      "id": "dc503ec2-6b1b-41ae-af4f-27debba102f6",
+      "nivel": "NO_URGENTE",
+      "prioridad": 4,
+      "slaMinutos": 60,
+      "estado": "REGISTRADO",
+      "fechaRegistro": "2026-11-29T03:44:06.558702487Z"
+    }
+
+[OK] E5 -> NO_URGENTE_2
+  POST http://20.22.36.27/triage/pacientes
+  Body: {"nombreCompleto":"Paciente E5","edad":60,"frecuenciaCardiaca":70,"presionSistolica":115,"presionDiastolica":75,"spo2":99,"temperatura":36.4,"dolor":0,"gcs":15,"quejaPrincipal":"Renovacion de recetario"}
+  HTTP 201 (esperado 201), debe contener: "nivel":"NO_URGENTE_2"
+    {
+      "id": "a2f6a386-0c64-4cd6-80e0-a0d2db4f2a71",
+      "nivel": "NO_URGENTE_2",
+      "prioridad": 5,
+      "slaMinutos": 120,
+      "estado": "REGISTRADO",
+      "fechaRegistro": "2026-11-29T03:44:06.984363350Z"
+    }
+
+[OK] E6 -> CRITICO
+  POST http://20.22.36.27/triage/pacientes
+  Body: {"nombreCompleto":"Paciente E6","edad":70,"frecuenciaCardiaca":35,"presionSistolica":80,"presionDiastolica":50,"spo2":85,"temperatura":35.9,"dolor":0,"gcs":6,"quejaPrincipal":"Inconsciente"}
+  HTTP 201 (esperado 201), debe contener: "nivel":"CRITICO"
+    {
+      "id": "0c0eb713-f7b9-4fb1-92c7-85422c633b00",
+      "nivel": "CRITICO",
+      "prioridad": 1,
+      "slaMinutos": 5,
+      "estado": "REGISTRADO",
+      "fechaRegistro": "2026-11-29T03:44:07.407194455Z"
+    }
+
+---------------- RF-01 Validaciones ----------------
+
+[OK] FC fuera de rango -> 400
+  POST http://20.22.36.27/triage/pacientes
+  Body: {"nombreCompleto":"Paciente X","edad":40,"frecuenciaCardiaca":300,"presionSistolica":120,"presionDiastolica":80,"spo2":98,"temperatura":36.5,"dolor":0,"gcs":15,"quejaPrincipal":"Mareo"}
+  HTTP 400 (esperado 400), debe contener: frecuenciaCardiaca
+    {
+      "type": "about:blank",
+      "title": "Datos de entrada invalidos",
+      "status": 400,
+      "detail": "frecuenciaCardiaca: debe estar entre 20 y 250 bpm",
+      "instance": "/triage/pacientes",
+      "errores": [
+        {
+          "campo": "frecuenciaCardiaca",
+          "mensaje": "debe estar entre 20 y 250 bpm",
+          "valorRecibido": "300"
+        }
+      ]
+    }
+
+[OK] Diastolica >= sistolica -> 400
+  POST http://20.22.36.27/triage/pacientes
+  Body: {"nombreCompleto":"Paciente Y","edad":40,"frecuenciaCardiaca":80,"presionSistolica":120,"presionDiastolica":130,"spo2":98,"temperatura":36.5,"dolor":0,"gcs":15,"quejaPrincipal":"Mareo"}
+  HTTP 400 (esperado 400), debe contener: presionDiastolica
+    {
+      "type": "about:blank",
+      "title": "Datos de entrada invalidos",
+      "status": 400,
+      "detail": "presionDiastolica: debe ser menor que presionSistolica",
+      "instance": "/triage/pacientes",
+      "errores": [
+        {
+          "campo": "presionDiastolica",
+          "mensaje": "debe ser menor que presionSistolica",
+          "valorRecibido": "130"
+        }
+      ]
+    }
+
+---------------- RF-02 Flujo de estados y auditoria ----------------
+
+[OK] Registrar paciente para flujo
+  POST http://20.22.36.27/triage/pacientes
+  Body: {"nombreCompleto":"Flujo Estados","edad":45,"frecuenciaCardiaca":88,"presionSistolica":130,"presionDiastolica":85,"spo2":98,"temperatura":38.2,"dolor":6,"gcs":15,"quejaPrincipal":"Fiebre"}
+  HTTP 201 (esperado 201), debe contener: "estado":"REGISTRADO"
+    {
+      "id": "c8c1dd21-9d63-4804-a6e9-90ec5185cb20",
+      "nivel": "URGENTE_2",
+      "prioridad": 3,
+      "slaMinutos": 30,
+      "estado": "REGISTRADO",
+      "fechaRegistro": "2026-11-29T03:44:08.383154922Z"
+    }
+
+[OK] REGISTRADO -> EN_CONSULTA
+  PATCH http://20.22.36.27/triage/pacientes/c8c1dd21-9d63-4804-a6e9-90ec5185cb20/estado
+  Body: {"estado":"EN_CONSULTA"}
+  HTTP 200 (esperado 200), debe contener: "estado":"EN_CONSULTA"
+    {
+      "id": "c8c1dd21-9d63-4804-a6e9-90ec5185cb20",
+      "nombreCompleto": "Flujo Estados",
+      "edad": 45,
+      "signosVitales": {
+        "frecuenciaCardiaca": 88,
+        "presionSistolica": 130,
+        "presionDiastolica": 85,
+        "spo2": 98,
+        "temperatura": 38.2,
+        "dolor": 6,
+        "gcs": 15
+      },
+      "quejaPrincipal": "Fiebre",
+      "nivel": "URGENTE_2",
+      "prioridad": 3,
+      "slaMinutos": 30,
+      "venceSla": "2026-11-29T04:14:08.383155Z",
+      "estado": "EN_CONSULTA",
+      "fechaRegistro": "2026-11-29T03:44:08.383155Z",
+      "fechaEstadoActual": "2026-11-29T03:44:08.897189Z",
+      "tiempoEnEstadoActual": "PT0S",
+      "tiempoEnEstadoActualSegundos": 0,
+      "flags": {
+        "escalado": false,
+        "slaVencido": false
+      },
+      "version": 2
+    }
+
+[OK] EN_CONSULTA -> ALTA
+  PATCH http://20.22.36.27/triage/pacientes/c8c1dd21-9d63-4804-a6e9-90ec5185cb20/estado
+  Body: {"estado":"ALTA"}
+  HTTP 200 (esperado 200), debe contener: "estado":"ALTA"
+    {
+      "id": "c8c1dd21-9d63-4804-a6e9-90ec5185cb20",
+      "nombreCompleto": "Flujo Estados",
+      "edad": 45,
+      "signosVitales": {
+        "frecuenciaCardiaca": 88,
+        "presionSistolica": 130,
+        "presionDiastolica": 85,
+        "spo2": 98,
+        "temperatura": 38.2,
+        "dolor": 6,
+        "gcs": 15
+      },
+      "quejaPrincipal": "Fiebre",
+      "nivel": "URGENTE_2",
+      "prioridad": 3,
+      "slaMinutos": 30,
+      "venceSla": "2026-11-29T04:14:08.383155Z",
+      "estado": "ALTA",
+      "fechaRegistro": "2026-11-29T03:44:08.383155Z",
+      "fechaEstadoActual": "2026-11-29T03:44:09.382826Z",
+      "tiempoEnEstadoActual": "PT0S",
+      "tiempoEnEstadoActualSegundos": 0,
+      "flags": {
+        "escalado": false,
+        "slaVencido": false
+      },
+      "version": 3
+    }
+
+[OK] ALTA -> EN_CONSULTA (invalida) -> 409
+  PATCH http://20.22.36.27/triage/pacientes/c8c1dd21-9d63-4804-a6e9-90ec5185cb20/estado
+  Body: {"estado":"EN_CONSULTA"}
+  HTTP 409 (esperado 409), debe contener: ALTA -> EN_CONSULTA
+    {
+      "type": "about:blank",
+      "title": "Transicion de estado invalida",
+      "status": 409,
+      "detail": "Transicion de estado no permitida: ALTA -> EN_CONSULTA. Transiciones validas: REGISTRADO -> EN_CONSULTA, REGISTRADO -> ALTA, EN_CONSULTA -> ALTA",
+      "instance": "/triage/pacientes/c8c1dd21-9d63-4804-a6e9-90ec5185cb20/estado",
+      "estadoActual": "ALTA",
+      "estadoSolicitado": "EN_CONSULTA"
+    }
+
+[OK] Detalle del paciente
+  GET http://20.22.36.27/triage/pacientes/c8c1dd21-9d63-4804-a6e9-90ec5185cb20
+  HTTP 200 (esperado 200), debe contener: "flags"
+    {
+      "id": "c8c1dd21-9d63-4804-a6e9-90ec5185cb20",
+      "nombreCompleto": "Flujo Estados",
+      "edad": 45,
+      "signosVitales": {
+        "frecuenciaCardiaca": 88,
+        "presionSistolica": 130,
+        "presionDiastolica": 85,
+        "spo2": 98,
+        "temperatura": 38.2,
+        "dolor": 6,
+        "gcs": 15
+      },
+      "quejaPrincipal": "Fiebre",
+      "nivel": "URGENTE_2",
+      "prioridad": 3,
+      "slaMinutos": 30,
+      "venceSla": "2026-11-29T04:14:08.383155Z",
+      "estado": "ALTA",
+      "fechaRegistro": "2026-11-29T03:44:08.383155Z",
+      "fechaEstadoActual": "2026-11-29T03:44:09.382826Z",
+      "tiempoEnEstadoActual": "PT0S",
+      "tiempoEnEstadoActualSegundos": 0,
+      "flags": {
+        "escalado": false,
+        "slaVencido": false
+      },
+      "version": 3
+    }
+
+[OK] Auditoria (3 entradas)
+  GET http://20.22.36.27/triage/pacientes/c8c1dd21-9d63-4804-a6e9-90ec5185cb20/auditoria
+  HTTP 200 (esperado 200), debe contener: paciente_alta
+    [
+      {
+        "id": 29,
+        "ocurridoEn": "2026-11-29T03:44:08.383155Z",
+        "estadoNuevo": "REGISTRADO",
+        "tipoEvento": "paciente_registrado",
+        "detalle": "nivel=URGENTE_2; slaMinutos=30",
+        "correlationId": "2bcd5a4d-d4b9-44d7-90e8-c7912435372e"
+      },
+      {
+        "id": 30,
+        "ocurridoEn": "2026-11-29T03:44:08.897189Z",
+        "estadoAnterior": "REGISTRADO",
+        "estadoNuevo": "EN_CONSULTA",
+        "tipoEvento": "paciente_en_consulta",
+        "correlationId": "a3c302d6-8ba7-410e-b269-575e8008cb4f"
+      },
+      {
+        "id": 31,
+        "ocurridoEn": "2026-11-29T03:44:09.382826Z",
+        "estadoAnterior": "EN_CONSULTA",
+        "estadoNuevo": "ALTA",
+        "tipoEvento": "paciente_alta",
+        "correlationId": "7d4ba5d1-eba4-4c11-83f8-dd68360bcf06"
+      }
+    ]
+
+[OK] Paciente inexistente -> 404
+  GET http://20.22.36.27/triage/pacientes/00000000-0000-0000-0000-000000000000
+  HTTP 404 (esperado 404)
+    {
+      "type": "about:blank",
+      "title": "Paciente no encontrado",
+      "status": 404,
+      "detail": "No existe un paciente con id 00000000-0000-0000-0000-000000000000",
+      "instance": "/triage/pacientes/00000000-0000-0000-0000-000000000000"
+    }
+
+[OK] Alta directa REGISTRADO -> ALTA
+  POST http://20.22.36.27/triage/pacientes
+  Body: {"nombreCompleto":"Alta Directa","edad":33,"frecuenciaCardiaca":70,"presionSistolica":115,"presionDiastolica":75,"spo2":99,"temperatura":36.4,"dolor":0,"gcs":15,"quejaPrincipal":"Documentos"}
+  HTTP 201 (esperado 201)
+    {
+      "id": "0e3663df-f94c-4044-a4fe-b016c83f4ed2",
+      "nivel": "NO_URGENTE_2",
+      "prioridad": 5,
+      "slaMinutos": 120,
+      "estado": "REGISTRADO",
+      "fechaRegistro": "2026-11-29T03:44:11.566830083Z"
+    }
+
+[OK] REGISTRADO -> ALTA
+  PATCH http://20.22.36.27/triage/pacientes/0e3663df-f94c-4044-a4fe-b016c83f4ed2/estado
+  Body: {"estado":"ALTA"}
+  HTTP 200 (esperado 200), debe contener: "estado":"ALTA"
+    {
+      "id": "0e3663df-f94c-4044-a4fe-b016c83f4ed2",
+      "nombreCompleto": "Alta Directa",
+      "edad": 33,
+      "signosVitales": {
+        "frecuenciaCardiaca": 70,
+        "presionSistolica": 115,
+        "presionDiastolica": 75,
+        "spo2": 99,
+        "temperatura": 36.4,
+        "dolor": 0,
+        "gcs": 15
+      },
+      "quejaPrincipal": "Documentos",
+      "nivel": "NO_URGENTE_2",
+      "prioridad": 5,
+      "slaMinutos": 120,
+      "venceSla": "2026-11-29T05:44:11.566830Z",
+      "estado": "ALTA",
+      "fechaRegistro": "2026-11-29T03:44:11.566830Z",
+      "fechaEstadoActual": "2026-11-29T03:44:12.047227Z",
+      "tiempoEnEstadoActual": "PT0S",
+      "tiempoEnEstadoActualSegundos": 0,
+      "flags": {
+        "escalado": false,
+        "slaVencido": false
+      },
+      "version": 2
+    }
+
+---------------- RF-05 Reporte de operacion ----------------
+
+[OK] Reporte del dia (UTC)
+  GET http://20.22.36.27/triage/reportes/operacion?desde=2026-11-29T00:00:00Z&hasta=2026-11-30T00:00:00Z
+  HTTP 200 (esperado 200), debe contener: "horas"
+    {
+      "desde": "2026-11-29T00:00:00Z",
+      "hasta": "2026-11-30T00:00:00Z",
+      "zonaHoraria": "UTC",
+      "metodoP95": "nearest-rank sobre pacientes que entraron a consulta",
+      "horas": [
+        {
+          "hora": "2026-11-29T00:00:00Z",
+          "totalRegistrados": 1,
+          "porNivel": {
+            "CRITICO": 1,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T01:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T02:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T03:00:00Z",
+          "totalRegistrados": 22,
+          "porNivel": {
+            "CRITICO": 6,
+            "URGENTE": 3,
+            "URGENTE_2": 5,
+            "NO_URGENTE": 3,
+            "NO_URGENTE_2": 5
+          },
+          "atendidos": 2,
+          "esperaPromedioMinutos": 0.01,
+          "esperaP95Minutos": 0.01
+        },
+        {
+          "hora": "2026-11-29T04:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T05:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T06:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T07:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T08:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T09:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T10:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T11:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T12:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T13:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T14:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T15:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T16:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T17:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T18:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T19:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T20:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T21:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T22:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        },
+        {
+          "hora": "2026-11-29T23:00:00Z",
+          "totalRegistrados": 0,
+          "porNivel": {
+            "CRITICO": 0,
+            "URGENTE": 0,
+            "URGENTE_2": 0,
+            "NO_URGENTE": 0,
+            "NO_URGENTE_2": 0
+          },
+          "atendidos": 0
+        }
+      ]
+    }
+
+[OK] Rango invalido -> 400
+  GET http://20.22.36.27/triage/reportes/operacion?desde=2026-11-30T00:00:00Z&hasta=2026-11-29T00:00:00Z
+  HTTP 400 (esperado 400)
+    {
+      "type": "about:blank",
+      "title": "Parametros invalidos",
+      "status": 400,
+      "detail": "'desde' debe ser anterior a 'hasta'",
+      "instance": "/triage/reportes/operacion"
+    }
+
+---------------- RF-04 A Asistente clinico (RAG) ----------------
+
+[OK] Crisis hipertensiva -> PROTO-001
+  POST http://20.22.36.27/asistente/consulta
+  Body: {"pregunta":"¿Cuáles son las medidas iniciales ante una crisis hipertensiva?"}
+  HTTP 200 (esperado 200), debe contener: PROTO-001
+    {
+      "respuesta": "Reconfirmar la presión tras 5 min de reposo; no reducirla más del 25 % en la primera hora; vigilar signos de encefalopatía.",
+      "fuentes": [
+        {
+          "protocolo": "PROTO-001",
+          "seccion": "Medidas iniciales"
+        }
+      ],
+      "tipo": "RESPONDIDA",
+      "protocolosRelacionados": [
+        {
+          "protocolo": "PROTO-001",
+          "seccion": "Medidas iniciales"
+        },
+        {
+          "protocolo": "PROTO-001",
+          "seccion": "Definición"
+        },
+        {
+          "protocolo": "PROTO-001",
+          "seccion": "Contraindicaciones"
+        }
+      ]
+    }
+
+[OK] Antibiotico en sepsis -> PROTO-002
+  POST http://20.22.36.27/asistente/consulta
+  Body: {"pregunta":"¿Cuándo se administra el primer antibiótico en sepsis?"}
+  HTTP 200 (esperado 200), debe contener: PROTO-002
+    {
+      "respuesta": "El primer antibiótico de amplio espectro se administra en la primera hora de sospecha de sepsis.",
+      "fuentes": [
+        {
+          "protocolo": "PROTO-002",
+          "seccion": "Acciones iniciales"
+        }
+      ],
+      "tipo": "RESPONDIDA",
+      "protocolosRelacionados": [
+        {
+          "protocolo": "PROTO-002",
+          "seccion": "Acciones iniciales"
+        }
+      ]
+    }
+
+[OK] Diabetes tipo 2 -> SIN_PROTOCOLO
+  POST http://20.22.36.27/asistente/consulta
+  Body: {"pregunta":"¿Cuál es el tratamiento de primera línea para la diabetes tipo 2?"}
+  HTTP 200 (esperado 200), debe contener: SIN_PROTOCOLO
+    {
+      "respuesta": "No existe un protocolo disponible en el corpus oficial de VidaCruz para esta pregunta.",
+      "fuentes": [],
+      "tipo": "SIN_PROTOCOLO",
+      "protocolosRelacionados": []
+    }
+
+[OK] Pregunta vacia -> 400
+  POST http://20.22.36.27/asistente/consulta
+  Body: {"pregunta":""}
+  HTTP 400 (esperado 400), debe contener: pregunta
+    {
+      "type": "about:blank",
+      "title": "Datos de entrada invalidos",
+      "status": 400,
+      "detail": "pregunta: es obligatoria; pregunta: debe tener entre 5 y 1000 caracteres",
+      "instance": "/asistente/consulta",
+      "errores": [
+        {
+          "valorRecibido": "",
+          "mensaje": "es obligatoria",
+          "campo": "pregunta"
+        },
+        {
+          "valorRecibido": "",
+          "mensaje": "debe tener entre 5 y 1000 caracteres",
+          "campo": "pregunta"
+        }
+      ]
+    }
+
+---------------- RF-04 B Estado de urgencias (desde Kafka) ----------------
+
+[OK] Estado de urgencias
+  GET http://20.22.36.27/asistente/estado-urgencias
+  HTTP 200 (esperado 200), debe contener: "totalActivos"
+    {
+      "totalActivos": 19,
+      "porNivel": {
+        "CRITICO": 7,
+        "URGENTE": 3,
+        "URGENTE_2": 3,
+        "NO_URGENTE": 3,
+        "NO_URGENTE_2": 3
+      },
+      "escaladosEnEspera": {
+        "CRITICO": 3,
+        "URGENTE": 1,
+        "URGENTE_2": 0,
+        "NO_URGENTE": 0,
+        "NO_URGENTE_2": 0
+      },
+      "fuente": "proyeccion del topic triaje.eventos (Redis)",
+      "consultadoEn": "2026-11-29T03:44:20.501486999Z"
+    }
+
+---------------- RF-06 Alertas ----------------
+
+[OK] Historial de alertas
+  GET http://20.22.36.27/alertas
+  HTTP 200 (esperado 200)
+    [
+      {
+        "id": "ee29613f-d067-49ad-9c36-138440f0d228",
+        "pacienteId": "49d2952f-b2d0-4a2e-b68f-d668900f636b",
+        "nivel": "URGENTE",
+        "prioridad": 2,
+        "slaMinutos": 10,
+        "minutosEspera": 10,
+        "fechaRegistro": "2026-11-29T03:31:07.549171Z",
+        "escaladoEn": "2026-11-29T03:41:20.079823575Z",
+        "mensaje": "Paciente ESCALADO - nivel URGENTE (prioridad 2): lleva 10 min sin entrar a consulta (SLA 10 min).",
+        "enlaceDetalle": "http://20.22.36.27/triage/pacientes/49d2952f-b2d0-4a2e-b68f-d668900f636b",
+        "correlationId": "escalamiento-automatico"
+      },
+      {
+        "id": "c20ac74d-c7d7-4859-8382-60545de3e58c",
+        "pacienteId": "3c03f4b7-7c01-42be-9de7-be5cbd0b7633",
+        "nivel": "CRITICO",
+        "prioridad": 1,
+        "slaMinutos": 5,
+        "minutosEspera": 5,
+        "fechaRegistro": "2026-11-29T03:32:11.623739Z",
+        "escaladoEn": "2026-11-29T03:37:20.079938933Z",
+        "mensaje": "Paciente ESCALADO - nivel CRITICO (prioridad 1): lleva 5 min sin entrar a consulta (SLA 5 min).",
+        "enlaceDetalle": "http://20.22.36.27/triage/pacientes/3c03f4b7-7c01-42be-9de7-be5cbd0b7633",
+        "correlationId": "escalamiento-automatico"
+      },
+      {
+        "id": "7d806baa-e8c4-456f-b4ff-e205a028ddc1",
+        "pacienteId": "3d558319-3b47-4066-8cb9-9b3693b60f7f",
+        "nivel": "CRITICO",
+        "prioridad": 1,
+        "slaMinutos": 5,
+        "minutosEspera": 5,
+        "fechaRegistro": "2026-11-29T03:30:45.838750Z",
+        "escaladoEn": "2026-11-29T03:35:50.085296830Z",
+        "mensaje": "Paciente ESCALADO - nivel CRITICO (prioridad 1): lleva 5 min sin entrar a consulta (SLA 5 min).",
+        "enlaceDetalle": "http://20.22.36.27/triage/pacientes/3d558319-3b47-4066-8cb9-9b3693b60f7f",
+        "correlationId": "escalamiento-automatico"
+      },
+      {
+        "id": "b3677949-6cd5-41e1-9344-e8cf82a0c477",
+        "pacienteId": "79bae1de-fbbf-4686-8bec-9969729a4588",
+        "nivel": "CRITICO",
+        "prioridad": 1,
+        "slaMinutos": 5,
+        "minutosEspera": 5,
+        "fechaRegistro": "2026-11-29T00:08:07.499373Z",
+        "escaladoEn": "2026-11-29T00:13:20.075930699Z",
+        "mensaje": "Paciente ESCALADO - nivel CRITICO (prioridad 1): lleva 5 min sin entrar a consulta (SLA 5 min).",
+        "enlaceDetalle": "http://20.22.36.27/triage/pacientes/79bae1de-fbbf-4686-8bec-9969729a4588",
+        "correlationId": "escalamiento-automatico"
+      }
+    ]
+
+==================================================================
+ Resultado: 27 OK, 0 FALLAS
+ Archivo: resultados-pruebas-20261128-224403.txt
+==================================================================
