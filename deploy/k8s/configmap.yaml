@@ -10,9 +10,10 @@ data:
   KAFKA_SECURITY_PROTOCOL: SASL_SSL
   KAFKA_SASL_MECHANISM: PLAIN
   KAFKA_PRODUCER_IDEMPOTENCE: "false"
-  REDIS_HOST: REEMPLAZAR-redis.redis.cache.windows.net
-  REDIS_PORT: "6380"
-  REDIS_SSL: "true"
+  # Redis en el propio clúster (deploy/k8s/redis.yaml)
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_SSL: "false"
   DB_R2DBC_URL: r2dbc:postgresql://REEMPLAZAR-pg.postgres.database.azure.com:5432/triage?sslMode=require
   DB_JDBC_URL: jdbc:postgresql://REEMPLAZAR-pg.postgres.database.azure.com:5432/triage?sslmode=require
   DB_USERNAME: triage
