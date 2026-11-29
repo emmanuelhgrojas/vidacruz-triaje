@@ -89,6 +89,21 @@ flowchart LR
 - **Desacople total:** triage no conoce a los otros servicios; funciona aunque Kafka, asistente o alertas
   estén caídos (eventos esperan en el outbox).
 
+## Tecnologías
+
+| Capa | Tecnología |
+|---|---|
+| Lenguaje / framework | Java 21, Spring Boot 3.4, Spring WebFlux, Project Reactor |
+| Persistencia | PostgreSQL 16 con R2DBC (reactivo); Flyway para migraciones |
+| Mensajería | Apache Kafka con reactor-kafka; en Azure, Event Hubs con endpoint Kafka |
+| Proyecciones / caché | Redis reactivo (scripts Lua atómicos, Pub/Sub) |
+| IA generativa | Spring AI 1.0 (cliente OpenAI-compatible: Groq, OpenAI, Azure OpenAI), `SimpleVectorStore`, embeddings TF-IDF propios |
+| Resiliencia | Resilience4j (circuit breaker), timeouts, reintentos con backoff, transactional outbox |
+| Seguridad | Spring Security WebFlux (API key `X-API-Key`), validación con Bean Validation |
+| Observabilidad | Spring Boot Actuator, Micrometer + Prometheus, logs ECS JSON, OpenTelemetry + Jaeger |
+| Pruebas | JUnit 5, Mockito, Reactor `StepVerifier`, Testcontainers (PostgreSQL, Kafka, Redis) |
+| Infraestructura | Docker, Docker Compose, Kubernetes (AKS), Azure CLI, GitHub Actions |
+
 ## Decisiones clave (ADR)
 
 | ADR | Decisión |
@@ -99,7 +114,7 @@ flowchart LR
 | [0004](docs/adr/0004-anti-alucinacion-y-modo-degradado.md) | Anti-alucinación en capas *fail-closed*; 503 degradado con circuit breaker |
 | [0005](docs/adr/0005-alertas-de-escalamiento-rf06.md) | **RF-06:** servicio de alertas con Teams/Slack, SSE e historial idempotente |
 | [0006](docs/adr/0006-autenticacion-por-api-key.md) | API key `X-API-Key` stateless, sin claves por defecto |
-| [0007](docs/adr/0007-despliegue-en-azure-aks.md) | AKS + PostgreSQL Flexible + Azure Cache for Redis + Event Hubs (Kafka) |
+| [0007](docs/adr/0007-despliegue-en-azure-aks.md) | AKS + PostgreSQL Flexible + Event Hubs (Kafka) + Redis dentro del clúster |
 
 ## Cobertura de requerimientos
 
@@ -149,17 +164,72 @@ mvn verify    # + integración con Testcontainers (PostgreSQL, Kafka, Redis); re
 
 ## Despliegue en Azure
 
+**URL desplegada:** **http://20.22.36.27**
+
+| Servicio | Endpoint base |
+|---|---|
+| Triage | `http://20.22.36.27/triage/...` |
+| Asistente | `http://20.22.36.27/asistente/...` |
+| Alertas | `http://20.22.36.27/alertas/...` |
+
+Todas las rutas requieren el encabezado `X-API-Key`; la clave no se versiona en el repositorio. Probes
+públicas: `/actuator/health/liveness` y `/actuator/health/readiness`.
+
 ```bash
-az login
-LLM_API_KEY=sk-... ./deploy/azure/provision.sh
+IP=20.22.36.27; K=<api-key>
+curl -s -X POST http://$IP/triage/pacientes -H "X-API-Key: $K" -H 'Content-Type: application/json' \
+  -d '{"nombreCompleto":"Paciente E1","edad":54,"frecuenciaCardiaca":130,"presionSistolica":180,
+       "presionDiastolica":110,"spo2":97,"temperatura":36.8,"dolor":8,"gcs":15,"quejaPrincipal":"Dolor toracico"}'
+curl -s -X POST http://$IP/asistente/consulta -H "X-API-Key: $K" -H 'Content-Type: application/json' \
+  -d '{"pregunta":"¿Cuáles son las medidas iniciales ante una crisis hipertensiva?"}'
+curl -s http://$IP/asistente/estado-urgencias -H "X-API-Key: $K"
 ```
 
-Crea ACR, AKS (application routing), PostgreSQL Flexible Server, Azure Cache for Redis y Event Hubs con
-endpoint Kafka; construye las imágenes en ACR, crea el Secret y aplica `deploy/k8s` con kustomize. Imprime
-la URL del ingress y la API key.
+### Infraestructura
 
-- **URL desplegada:** `http://<IP-del-ingress>` → `/triage/...`, `/asistente/...`, `/alertas/...`
-  *(completar tras ejecutar el script)*
+| Componente | Servicio Azure | Región |
+|---|---|---|
+| Cómputo | AKS, 2 nodos `Standard_D2s_v6`, complemento *application routing* (NGINX administrado) | East US 2 |
+| Imágenes | Azure Container Registry | East US 2 |
+| Base de datos | Azure Database for PostgreSQL – Flexible Server (Burstable B1ms) | Central US |
+| Mensajería | Azure Event Hubs Standard (endpoint Kafka, SASL_SSL), event hub `triaje.eventos` | East US 2 |
+| Redis | Pod dentro del AKS (`deploy/k8s/redis.yaml`) | — |
+| LLM | Groq (OpenAI-compatible) vía `LLM_BASE_URL` / `LLM_MODEL` | — |
+
+Manifests en [`deploy/k8s`](deploy/k8s) (Deployments con probes, Services, HPA, PDB, Ingress,
+NetworkPolicy) y aprovisionamiento completo en [`deploy/azure/provision.sh`](deploy/azure/provision.sh).
+
+### Cómo desplegar
+
+Requisitos: Azure CLI con sesión iniciada (`az login`), `kubectl` y Docker.
+
+```bash
+# Instalación nueva (crea todo desde cero e imprime la URL y la API key)
+PG_LOC=centralus \
+LLM_API_KEY=<clave> LLM_BASE_URL=https://api.groq.com/openai LLM_MODEL=openai/gpt-oss-120b \
+./deploy/azure/provision.sh
+
+# Re-ejecución / actualización: el script es idempotente si se usa el mismo SUFIJO de la primera corrida
+SUFIJO=<sufijo> PG_LOC=centralus ./deploy/azure/provision.sh
+```
+
+### Decisiones del despliegue
+
+- **Redis dentro del clúster:** Azure Cache for Redis está en retiro y ya no admite instancias nuevas. La
+  vista de urgencias es una proyección reconstruible desde Kafka, así que no necesita persistencia
+  administrada. En producción: Azure Managed Redis.
+- **PostgreSQL en otra región (`PG_LOC`):** la suscripción restringe PostgreSQL Flexible Server en East US 2.
+- **Nodos `Standard_D2s_v6`:** la serie B no está permitida en la suscripción; la cuota regional es de
+  4 vCPU, por eso el autoescalado se limita a 2 nodos.
+- **Build local + `docker push`:** ACR Tasks (`az acr build`) no está disponible en cuentas de prueba.
+- **Productor Kafka sin idempotencia en Event Hubs:** la deduplicación la hacen los consumidores por
+  `version`/`eventId`, por lo que la garantía de negocio se mantiene.
+
+### Limpieza
+
+```bash
+az group delete -n rg-vidacruz-triaje --yes --no-wait
+```
 
 ## Supuestos
 
